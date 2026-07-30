@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Log in — Studioroulette</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+</head>
+<body>
+
+<header class="nav">
+  <div class="nav-inner">
+    <a href="index.html" class="logo"><span class="jack"></span>Studioroulette</a>
+  </div>
+</header>
+
+<div class="auth-shell">
+  <div class="auth-card">
+
+    <div id="statusMsg" class="status-msg"></div>
+
+    <!-- STEP 1: email -->
+    <div class="auth-step active" id="stepEmail">
+      <div class="eyebrow">Channel access</div>
+      <h1 class="display">Patch in</h1>
+      <p class="sub">Enter your email. No password — we'll send you a sign-in link. New here? Same form creates your account.</p>
+      <form id="emailForm">
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input type="email" id="email" placeholder="you@yourdomain.com" required autocomplete="email">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" id="sendLinkBtn">Send link</button>
+      </form>
+    </div>
+
+    <!-- STEP 2: check inbox -->
+    <div class="auth-step" id="stepSent">
+      <div class="eyebrow">Signal sent</div>
+      <h1 class="display">Check your inbox</h1>
+      <p class="sub">We sent a sign-in link to <strong id="emailDisplay"></strong>. Open it on this device and you'll land straight on your profile — this tab can stay open or be closed.</p>
+      <span class="auth-back" id="resendLink">Didn't get it? Send again</span>
+      <span class="auth-back" id="backToEmail" style="float:right;">← Use a different email</span>
+    </div>
+
+  </div>
+</div>
+
+<script src="supabase-config.js"></script>
+<script>
+  const stepEmail = document.getElementById('stepEmail');
+  const stepSent = document.getElementById('stepSent');
+  const statusMsg = document.getElementById('statusMsg');
+  const emailForm = document.getElementById('emailForm');
+  const emailInput = document.getElementById('email');
+  const emailDisplay = document.getElementById('emailDisplay');
+  const sendLinkBtn = document.getElementById('sendLinkBtn');
+
+  let currentEmail = '';
+
+  // Where the link in the email should send people back to.
+  const redirectTo = new URL('profile.html', window.location.href).toString();
+
+  function showStatus(text, type){
+    statusMsg.textContent = text;
+    statusMsg.className = 'status-msg show ' + type;
+  }
+  function clearStatus(){
+    statusMsg.className = 'status-msg';
+  }
+
+  // If already logged in (e.g. this tab just got redirected back from the email link), skip to profile
+  (async () => {
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    if (session) window.location.href = 'profile.html';
+  })();
+
+  async function sendLink(email){
+    return supabaseClient.auth.signInWithOtp({
+      email,
+      options: { shouldCreateUser: true, emailRedirectTo: redirectTo }
+    });
+  }
+
+  emailForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearStatus();
+    currentEmail = emailInput.value.trim();
+    sendLinkBtn.disabled = true;
+    sendLinkBtn.textContent = 'Sending…';
+
+    const { error } = await sendLink(currentEmail);
+
+    sendLinkBtn.disabled = false;
+    sendLinkBtn.textContent = 'Send link';
+
+    if (error) {
+      showStatus(error.message, 'error');
+      return;
+    }
+    emailDisplay.textContent = currentEmail;
+    stepEmail.classList.remove('active');
+    stepSent.classList.add('active');
+    showStatus('Link sent. Check your inbox.', 'success');
+  });
+
+  document.getElementById('resendLink').addEventListener('click', async () => {
+    clearStatus();
+    const { error } = await sendLink(currentEmail);
+    showStatus(error ? error.message : 'New link sent.', error ? 'error' : 'success');
+  });
+
+  document.getElementById('backToEmail').addEventListener('click', () => {
+    stepSent.classList.remove('active');
+    stepEmail.classList.add('active');
+    clearStatus();
+  });
+</script>
+</body>
+</html>

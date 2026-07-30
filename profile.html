@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Your profile — Studioroulette</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+</head>
+<body>
+
+<header class="nav">
+  <div class="nav-inner">
+    <a href="index.html" class="logo"><span class="jack"></span>Studioroulette</a>
+    <div style="display:flex; gap:12px;">
+      <span id="userEmail" class="mono" style="color:var(--cream-dim); font-size:12.5px; align-self:center;"></span>
+      <button class="btn btn-ghost" id="logoutBtn">Log out</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap" id="loadingState" style="padding:80px 0; text-align:center; color:var(--cream-dim);">
+  Loading your channel…
+</div>
+
+<div class="wrap hidden" id="profileState">
+
+  <div class="profile-hero">
+    <div class="avatar-circle" id="avatarInitial">?</div>
+    <div>
+      <div class="profile-name-row">
+        <h1 id="displayName">—</h1>
+      </div>
+      <div class="profile-tags" id="profileTags"></div>
+      <p class="profile-bio" id="profileBio" style="margin-top:14px;"></p>
+    </div>
+  </div>
+
+  <section class="alt" style="padding:56px 0;">
+    <div class="section-head" style="margin-bottom:32px;">
+      <div class="section-eyebrow">Your meters</div>
+      <h2 class="section-title display" style="font-size:28px;">Where you stand.</h2>
+    </div>
+    <div class="meters">
+      <div class="meter-card">
+        <div class="meter-card-top"><h3>Fame</h3><span class="meter-tag" style="color:var(--vu-amber)">Reach</span></div>
+        <div class="meter-score"><span id="fameScore">0</span><span>/ 100</span></div>
+      </div>
+      <div class="meter-card">
+        <div class="meter-card-top"><h3>Loop Rank</h3><span class="meter-tag" style="color:var(--vu-green)">Craft</span></div>
+        <div class="meter-score"><span id="loopScore">0</span><span>/ 100</span></div>
+      </div>
+      <div class="meter-card">
+        <div class="meter-card-top"><h3>Skill Rank</h3><span class="meter-tag" style="color:var(--brass-bright)">Peer</span></div>
+        <div class="meter-score"><span id="skillScore">0</span><span>/ 100</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section style="padding:56px 0 20px;">
+    <div class="section-head" style="margin-bottom:24px;">
+      <div class="section-eyebrow">Your links</div>
+      <h2 class="section-title display" style="font-size:28px;">Where people find your work.</h2>
+    </div>
+    <div id="publicLinks" class="public-links"></div>
+    <div class="view-actions">
+      <button class="btn btn-ghost" id="editBtn">Edit profile</button>
+    </div>
+  </section>
+
+  <!-- EDIT PANEL -->
+  <div class="edit-panel hidden" id="editPanel">
+    <h2>Edit your channel</h2>
+    <div id="editStatus" class="status-msg"></div>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="editName">Display name</label>
+        <input type="text" id="editName" placeholder="Your name">
+      </div>
+      <div class="form-group">
+        <label for="editInstrument">Instrument</label>
+        <input type="text" id="editInstrument" placeholder="e.g. Bass">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="editGenre">Genre</label>
+        <input type="text" id="editGenre" placeholder="e.g. Jazz fusion">
+      </div>
+      <div class="form-group">
+        <label for="editLocation">Location</label>
+        <input type="text" id="editLocation" placeholder="e.g. Skopje">
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="editBio">Bio</label>
+      <textarea id="editBio" placeholder="Tell other musicians what you play and what you're looking for."></textarea>
+    </div>
+
+    <div class="form-group">
+      <label>Links</label>
+      <div class="links-list" id="linksList"></div>
+      <button type="button" class="link-add" id="addLinkBtn">+ Add a link</button>
+    </div>
+
+    <div class="edit-actions">
+      <button class="btn btn-primary" id="saveProfileBtn">Save changes</button>
+      <button class="btn btn-ghost" id="cancelEditBtn">Cancel</button>
+    </div>
+  </div>
+
+</div>
+
+<script src="supabase-config.js"></script>
+<script>
+  const loadingState = document.getElementById('loadingState');
+  const profileState = document.getElementById('profileState');
+  const editPanel = document.getElementById('editPanel');
+  const editStatus = document.getElementById('editStatus');
+  let currentUser = null;
+  let currentProfile = null;
+
+  function showEditStatus(text, type){
+    editStatus.textContent = text;
+    editStatus.className = 'status-msg show ' + type;
+  }
+
+  (async () => {
+    const { data: { session } } = await supabaseClient.auth.getSession();
+    if (!session) { window.location.href = 'auth.html'; return; }
+    currentUser = session.user;
+    document.getElementById('userEmail').textContent = currentUser.email;
+    await loadProfile();
+  })();
+
+  async function loadProfile(){
+    const { data, error } = await supabaseClient
+      .from('profiles')
+      .select('*')
+      .eq('id', currentUser.id)
+      .single();
+
+    if (error) {
+      loadingState.textContent = "Couldn't load your profile. " + error.message;
+      return;
+    }
+    currentProfile = data;
+    renderProfile();
+    loadingState.classList.add('hidden');
+    profileState.classList.remove('hidden');
+  }
+
+  function renderProfile(){
+    const name = currentProfile.display_name || currentUser.email.split('@')[0];
+    document.getElementById('avatarInitial').textContent = name.charAt(0).toUpperCase();
+    document.getElementById('displayName').textContent = name;
+
+    const tags = document.getElementById('profileTags');
+    tags.innerHTML = '';
+    [currentProfile.instrument, currentProfile.genre, currentProfile.location].filter(Boolean).forEach(t => {
+      const pill = document.createElement('span');
+      pill.className = 'tag-pill';
+      pill.textContent = t;
+      tags.appendChild(pill);
+    });
+
+    document.getElementById('profileBio').textContent = currentProfile.bio || 'No bio yet.';
+    document.getElementById('fameScore').textContent = currentProfile.fame_rank ?? 0;
+    document.getElementById('loopScore').textContent = currentProfile.loop_rank ?? 0;
+    document.getElementById('skillScore').textContent = currentProfile.skill_rank ?? 0;
+
+    const linksWrap = document.getElementById('publicLinks');
+    linksWrap.innerHTML = '';
+    const links = currentProfile.links || [];
+    if (links.length === 0) {
+      linksWrap.innerHTML = '<p style="color:var(--cream-dim); font-size:14px;">No links added yet — add one from Edit profile.</p>';
+    } else {
+      links.forEach(l => {
+        const row = document.createElement('a');
+        row.className = 'public-link';
+        row.href = l.url; row.target = '_blank'; row.rel = 'noopener noreferrer';
+        row.innerHTML = `<span class="label">${escapeHtml(l.label)}</span><span class="url mono">${escapeHtml(l.url)}</span>`;
+        linksWrap.appendChild(row);
+      });
+    }
+  }
+
+  function escapeHtml(str){
+    const div = document.createElement('div');
+    div.textContent = str || '';
+    return div.innerHTML;
+  }
+
+  // ---- Edit panel ----
+  document.getElementById('editBtn').addEventListener('click', () => {
+    document.getElementById('editName').value = currentProfile.display_name || '';
+    document.getElementById('editInstrument').value = currentProfile.instrument || '';
+    document.getElementById('editGenre').value = currentProfile.genre || '';
+    document.getElementById('editLocation').value = currentProfile.location || '';
+    document.getElementById('editBio').value = currentProfile.bio || '';
+    renderLinksEditor(currentProfile.links || []);
+    editPanel.classList.remove('hidden');
+    editPanel.scrollIntoView({ behavior: 'smooth' });
+  });
+
+  document.getElementById('cancelEditBtn').addEventListener('click', () => {
+    editPanel.classList.add('hidden');
+  });
+
+  function renderLinksEditor(links){
+    const list = document.getElementById('linksList');
+    list.innerHTML = '';
+    links.forEach(l => addLinkRow(l.label, l.url));
+  }
+
+  function addLinkRow(label = '', url = ''){
+    const list = document.getElementById('linksList');
+    const row = document.createElement('div');
+    row.className = 'link-row';
+    row.innerHTML = `
+      <input type="text" class="link-label" placeholder="Label (e.g. Spotify)" value="${escapeHtml(label)}">
+      <input type="url" class="link-url" placeholder="https://..." value="${escapeHtml(url)}">
+      <button type="button" class="link-remove" aria-label="Remove link">×</button>
+    `;
+    row.querySelector('.link-remove').addEventListener('click', () => row.remove());
+    list.appendChild(row);
+  }
+
+  document.getElementById('addLinkBtn').addEventListener('click', () => addLinkRow());
+
+  document.getElementById('saveProfileBtn').addEventListener('click', async () => {
+    const links = Array.from(document.querySelectorAll('#linksList .link-row')).map(row => ({
+      label: row.querySelector('.link-label').value.trim(),
+      url: row.querySelector('.link-url').value.trim()
+    })).filter(l => l.label && l.url);
+
+    const updates = {
+      display_name: document.getElementById('editName').value.trim(),
+      instrument: document.getElementById('editInstrument').value.trim(),
+      genre: document.getElementById('editGenre').value.trim(),
+      location: document.getElementById('editLocation').value.trim(),
+      bio: document.getElementById('editBio').value.trim(),
+      links
+    };
+
+    const { error } = await supabaseClient
+      .from('profiles')
+      .update(updates)
+      .eq('id', currentUser.id);
+
+    if (error) {
+      showEditStatus(error.message, 'error');
+      return;
+    }
+    currentProfile = { ...currentProfile, ...updates };
+    renderProfile();
+    editPanel.classList.add('hidden');
+  });
+
+  document.getElementById('logoutBtn').addEventListener('click', async () => {
+    await supabaseClient.auth.signOut();
+    window.location.href = 'index.html';
+  });
+</script>
+</body>
+</html>
